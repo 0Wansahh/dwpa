@@ -66,18 +66,11 @@ To install DWPA as a global command:
 # After pip install -e .
 cat <<'EOF'> /usr/local/bin/dwpa
 #!/usr/bin/python
-<<<<<<< HEAD
+
 import runpy
 runpy.run_module("dwpa_cli", run_name="__main__")
 EOF
-=======
 
-import runpy
-
-runpy.run_module("dwpa_cli", run_name="__main__")
-EOF
-
->>>>>>> bc48819 (edit README.md)
 chmod +x /usr/local/bin/dwpa
 ```
 ```bash
@@ -315,15 +308,11 @@ Untuk menginstal DWPA sebagai command global:
 cat <<'EOF'> /usr/local/bin/dwpa
 #!/usr/bin/python
 import runpy
-<<<<<<< HEAD
-runpy.run_module("dwpa_cli", run_name="__main__")
-EOF
-chmod +x /usr/local/bin/dwpa
-=======
 
 runpy.run_module("dwpa_cli", run_name="__main__")
 EOF
->>>>>>> bc48819 (edit README.md)
+
+chmod +x /usr/local/bin/dwpa
 ```
 ```bash
 # Atau salin binary yang sudah dibuild
