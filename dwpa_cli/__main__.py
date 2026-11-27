@@ -130,6 +130,10 @@ def build_parser() -> argparse.ArgumentParser:
     # analyze — full analysis, must end with "Full analysis complete"
     p_analyze = sub.add_parser("analyze", help="Full project analysis")
     add_path(p_analyze)
+    p_analyze.add_argument("--format", "-f", choices=["text", "json", "html"], default="text",
+                          help="Output format: text (default), json, or html")
+    p_analyze.add_argument("--output", "-o", default=None,
+                           help="Write analysis to file instead of stdout")
 
     # structure
     p_struct = sub.add_parser("structure", help="Show project structure")
@@ -149,7 +153,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     # report
     p_report = sub.add_parser("report", help="Generate full report")
-    # report does not require path; it reads from cached results
+    p_report.add_argument("--format", "-f", choices=["text", "json", "html"], default="text",
+                         help="Output format: text (default), json, or html")
+    p_report.add_argument("--output", "-o", default=None,
+                          help="Write report to file instead of stdout")
+    add_path(p_report)
 
     # config
     p_config = sub.add_parser("config", help="Show/edit configuration")
@@ -189,11 +197,17 @@ def main(argv: list[str] | None = None) -> int:
                     aggregated[name] = res
                 except Exception as e:
                     aggregated[name] = {"error": str(e)}
-        # Generate plain-text report
-        from dwpa_cli.__main__ import ReportGeneratorEngine
-        rpt_eng = ReportGeneratorEngine()
-        report_text = rpt_eng.generate(aggregated)
-        print(report_text)
+        # Use the new format renderer
+        from dwpa_core.report_formats import render
+        fmt = getattr(args, "format", "text")
+        report_text = render(aggregated, fmt)
+        out_path = getattr(args, "output", None)
+        if out_path:
+            with open(out_path, "w", encoding="utf-8") as f:
+                f.write(report_text)
+            print(f"Report written to {out_path} ({fmt})")
+        else:
+            print(report_text)
         return 0
 
     # Special-case config: no path needed
@@ -207,23 +221,25 @@ def main(argv: list[str] | None = None) -> int:
         aggregated: dict = {}
         # Run each engine that has one registered
         for name, engine_cls in ENGINES.items():
-            if engine_cls is not None and name != "report" and name != "config":
+            if engine_cls is not None and name not in ("report", "config"):
                 try:
                     res = run_engine(engine_cls, path)
                     aggregated[name] = res
                 except Exception as e:
                     aggregated[name] = {"error": str(e)}
-        # Output each engine's findings
-        for eng_name, eng_data in aggregated.items():
-            findings = eng_data.get("findings", {})
-            print(f"--- {eng_name.title()} ---")
-            if isinstance(findings, dict):
-                for k, v in findings.items():
-                    print(f"  {k}: {v}")
-            else:
-                print(f"  {findings}")
-        # The `analyze` command must end with "Full analysis complete"
-        print("Full analysis complete")
+        # Use format renderer
+        from dwpa_core.report_formats import render
+        fmt = getattr(args, "format", "text")
+        report_text = render(aggregated, fmt)
+        out_path = getattr(args, "output", None)
+        if out_path:
+            with open(out_path, "w", encoding="utf-8") as f:
+                f.write(report_text)
+            print(f"Analysis written to {out_path} ({fmt})")
+            print("Full analysis complete")
+        else:
+            print(report_text)
+            print("Full analysis complete")
         return 0
 
     # Regular engine commands (scan, languages, structure)

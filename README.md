@@ -87,6 +87,23 @@ dwpa report              # Generate report agregat
 dwpa config              # Tampilkan/atur konfigurasi
 ```
 
+### Format Report
+
+Command `report` dan `analyze` mendukung tiga format output:
+
+```
+dwpa report <path> --format text   # Plain text (default)
+dwpa report <path> --format json   # JSON terstruktur
+dwpa report <path> --format html   # Halaman HTML
+dwpa report <path> -f json -o report.json   # Simpan ke file
+```
+
+| Format | Deskripsi |
+|--------|-----------|
+| `text` | Output plain-text untuk terminal (default) |
+| `json` | Data terstruktur `{"report_type", "schema_version", "engines": {...}}` |
+| `html` | Halaman HTML dengan summary card dan section per engine |
+
 ### Contoh
 
 ```bash
@@ -118,7 +135,8 @@ DWPA menggunakan arsitektur **plugin-based**:
 ```
 dwpa/
 ├── dwpa_core/
-│   └── engine_base.py      # BaseEngine ABC + register()
+│   ├── engine_base.py      # BaseEngine ABC + register()
+│   └── report_formats.py   # Report renderers: text, json, html
 ├── dwpa_plugins/
 │   ├── structure.py        # StructureEngine
 │   ├── languages.py        # LanguagesEngine
