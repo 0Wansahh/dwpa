@@ -168,6 +168,36 @@ Untuk menambah engine baru:
 5. Tambah test di `tests/unit/`
 6. Jalankan `pytest tests/ -q` untuk verifikasi
 
+## Testing
+
+DWPA memiliki 4 layer test:
+
+| Layer | Lokasi | Fokus |
+|-------|--------|-------|
+| Unit | `tests/unit/` | Setiap engine & renderer secara terisolasi |
+| Integration | `tests/integration/` | End-to-end CLI via subprocess (binary) |
+| Regression | `tests/regression/` | Perilaku kunci pada sample project |
+| Contract | `tests/contract/` | Stabilitas public API (9 subcommand, schema, footer) |
+
+```bash
+# Jalankan semua layer
+pytest tests/ -q
+
+# Jalankan layer tertentu
+pytest tests/unit/
+pytest tests/integration/
+pytest tests/regression/
+pytest tests/contract/
+
+# Jalankan satu test
+pytest tests/contract/test_cli_contract.py::TestCLIContract
+```
+
+**Contract test** mengunci kontrak publik: 9 subcommand stabil, format hasil engine
+`{engine, version, findings, metadata}` dengan version `1.0.0`, dan command `analyze`
+selalu diakhiri "Full analysis complete". Perubahan yang melanggar kontrak ini harus
+dianggap breaking change.
+
 ## Lisensi
 
 MIT
