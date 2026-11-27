@@ -1,0 +1,155 @@
+# DWPA — DW Project Analyzer
+
+DWPA (DW Project Analyzer) adalah CLI (Command Line Interface) yang membantu developer
+menganalisis struktur project, baik project lama maupun baru. DWPA akan menampilkan
+folder tree, deteksi bahasa pemrograman, analisis dependencies, metrik kode, dan
+scanning issues umum.
+
+## Pengertian
+
+DWPA menganalisis folder project dan memberikan informasi:
+
+| Fitur | Deskripsi |
+|-------|-----------|
+| **Tree / Structure** | Visualisasi folder tree project secara rekursif |
+| **Languages** | Deteksi bahasa pemrograman berdasarkan ekstensi file |
+| **Dependencies** | Scan file manifest dependencies (requirements.txt, package.json, dll.) |
+| **Metrics** | Jumlah baris kode (LOC), distribusi bahasa, jumlah file per ekstensi |
+| **Issues** | Deteksi TODO comments, print statements, dan file kompleks |
+| **Report** | Agregasi semua engine menjadi satu output plain-text |
+| **Analyze** | Jalankan semua engine sekaligus, diakhiri "Full analysis complete" |
+
+## Penginstalan
+
+### Persyaratan
+
+- Python 3.10 atau lebih baru
+- PyInstaller (opsional, hanya untuk build binary)
+
+### Opsi 1: Jalankan dari source (rekomendasi untuk developer)
+
+```bash
+# Clone project
+git clone <repo-url> dwpa
+cd dwpa
+
+# Install dalam mode editable
+pip install -e .
+
+# Gunakan
+python -m dwpa --help
+```
+
+### Opsi 2: Build binary standalone (untuk distribusi)
+
+```bash
+# Build binary
+cd dwpa_cli
+pyinstaller --name "dwpa" --onefile __main__.py
+
+# Binary hasil di:
+# dwpa_cli/dist/dwpa
+```
+
+```bash
+# Jalankan binary
+./dwpa_cli/dist/dwpa --help
+```
+
+## Pemasangan
+
+Untuk menginstal DWPA sebagai command global:
+
+```bash
+# Setelah pip install -e ., buat symlink ke PATH
+ln -s $(which python -m dwpa) /usr/local/bin/dwpa  # (opsional)
+
+# Atau langsung dari folder dist
+cp dwpa_cli/dist/dwpa /usr/local/bin/dwpa
+
+# Verifikasi
+dwpa --help
+```
+
+## Pemakaian
+
+### Subcommand
+
+```
+dwpa scan <path>         # Tampilkan folder tree
+dwpa languages <path>    # Deteksi bahasa yang digunakan
+dwpa structure <path>    # Struktur project (alias untuk scan)
+dwpa dependencies <path> # Analisis dependencies
+dwpa metrics <path>      # Tampilkan metrik kode
+dwpa issues <path>       # Scan common issues
+dwpa analyze <path>      # Jalankan semua engine (full analysis)
+dwpa report              # Generate report agregat
+dwpa config              # Tampilkan/atur konfigurasi
+```
+
+### Contoh
+
+```bash
+# Analisis project Python
+dwpa analyze /path/to/your/project
+
+# Hanya deteksi dependencies
+dwpa dependencies /path/to/your/project
+
+# Lihat metrik LOC
+dwpa metrics /path/to/your/project
+
+# Scan issues (TODO, print statements)
+dwpa issues /path/to/your/project
+
+# Jalankan tanpa argument path (default: folder saat ini)
+dwpa analyze
+```
+
+### Output
+
+Semua command menghasilkan output plain-text terstruktur. Command `analyze`
+mengumpulkan semua hasil engine dan mengakhiri dengan pesan **"Full analysis complete"**.
+
+## Arsitektur
+
+DWPA menggunakan arsitektur **plugin-based**:
+
+```
+dwpa/
+├── dwpa_core/
+│   └── engine_base.py      # BaseEngine ABC + register()
+├── dwpa_plugins/
+│   ├── structure.py        # StructureEngine
+│   ├── languages.py        # LanguagesEngine
+│   ├── dependencies.py     # DependenciesEngine
+│   ├── metrics.py          # MetricsEngine
+│   ├── issues.py           # IssuesEngine
+│   └── __init__.py
+├── dwpa_cli/
+│   └── __main__.py         # CLI entry point + subcommands
+├── tests/
+│   └── unit/
+│       └── test_engines.py
+└── docs/
+    └── developer/
+```
+
+Setiap engine adalah file terpisah yang mewarisi `BaseEngine`. Menambah engine
+baru = buat 1 file di `dwpa_plugins/`, register via `@register("name")`,
+dan tambahkan import + entry di `ENGINES` dict di `dwpa_cli/__main__.py`.
+
+## Pengembangan
+
+Untuk menambah engine baru:
+
+1. Buat file `dwpa_plugins/your_engine.py`
+2. Subclass `BaseEngine` dan implementasi `analyze(path) -> dict`
+3. Register dengan decorator `@register("engine_name")`
+4. Tambah import di `dwpa_cli/__main__.py` dan entry di `ENGINES` dict
+5. Tambah test di `tests/unit/`
+6. Jalankan `pytest tests/ -q` untuk verifikasi
+
+## Lisensi
+
+MIT

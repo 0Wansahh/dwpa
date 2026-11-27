@@ -1,0 +1,254 @@
+#!/usr/bin/env python3
+"""DWPA — DW Project Analyzer CLI.
+
+Usage:
+    python -m dwpa <command> [path]
+
+Stable subcommands (9 total, do not add/remove without care):
+    scan              → show folder tree
+    languages         → detect languages used
+    analyze           → full analysis (runs all engines), ends with "Full analysis complete"
+    structure         → show project structure (alias for scan)
+    dependencies      → analyze dependencies
+    metrics           → show code metrics
+    issues            → scan common issues
+    report            → generate full report
+    config            → show/edit configuration
+"""
+
+import sys
+import os
+import argparse
+
+# Add repo root to path so we can import dwpa packages
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, REPO_ROOT)
+
+from dwpa_plugins import __all__ as plugin_names
+
+# Import all plugin engines so they are registered
+for mod_name in plugin_names:
+    __import__(f"dwpa_plugins.{mod_name}")
+
+# Import BaseEngine
+from dwpa_core.engine_base import BaseEngine
+
+# ---- ENGINES dict: map subcommand name to engine class ----
+# Every new engine must be added here (name matches plugin __all__ entry).
+# The `analyze` command aggregates all engines.
+ENGINES: dict[str, type[BaseEngine]] = {
+    "scan": None,  # StructureEngine
+    "languages": None,  # LanguagesEngine
+    "analyze": None,  # placeholder, handled specially
+    "structure": None,  # StructureEngine (visual tree)
+    "dependencies": None,  # to be added
+    "metrics": None,  # to be added
+    "issues": None,  # to be added
+    "report": None,  # ReportGeneratorEngine (special)
+    "config": None,  # config handler (special)
+}
+
+# Import the actual engine classes we have so far
+from dwpa_plugins.structure import StructureEngine  # noqa: F811
+from dwpa_plugins.languages import LanguagesEngine  # noqa: F811
+from dwpa_plugins.dependencies import DependenciesEngine  # noqa: F811
+from dwpa_plugins.metrics import MetricsEngine  # noqa: F811
+from dwpa_plugins.issues import IssuesEngine  # noqa: F811
+
+ENGINES["scan"] = StructureEngine
+ENGINES["structure"] = StructureEngine
+ENGINES["languages"] = LanguagesEngine
+ENGINES["dependencies"] = DependenciesEngine
+ENGINES["metrics"] = MetricsEngine
+ENGINES["issues"] = IssuesEngine
+
+# ---- Report generator engine (renders structured dicts to plain text) ----
+from dwpa_core.engine_base import BaseEngine as BaseEng
+
+
+class ReportGeneratorEngine(BaseEng):
+    """Engine that takes no path and returns a formatted plain-text report."""
+
+    def analyze(self, path: str) -> dict:
+        # This engine does not take a path; it aggregates other engines.
+        return {
+            "engine": "report",
+            "version": "1.0.0",
+            "findings": {"note": "Run other commands first, then 'report'"},
+            "metadata": {},
+        }
+
+    def generate(self, aggregated: dict) -> str:
+        """Generate a plain-text report from the aggregated dict.
+
+        Args:
+            aggregated: The dict returned by running all engines.
+
+        Returns:
+            A plain-text string suitable for console output.
+        """
+        lines: list[str] = [
+            "=" * 60,
+            "   DW Project Analyzer — Full Report",
+            "=" * 60,
+        ]
+        # Walk the aggregated findings
+        for eng_name, eng_data in aggregated.items():
+            if eng_name == "report":
+                continue
+            findings = eng_data.get("findings", {})
+            lines.append(f"--- {eng_name.title()} ---")
+            if isinstance(findings, dict):
+                for k, v in findings.items():
+                    lines.append(f"  {k}: {v}")
+            else:
+                lines.append(f"  {findings}")
+        lines.append("=" * 60)
+        return "\n".join(lines)
+
+
+# ---- CLI argument parsing ----
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="dwpa",
+        description="DW Project Analyzer — analyze project structure, languages, metrics, and issues.",
+    )
+    sub = parser.add_subparsers(dest="command", help="Available commands")
+
+    # Each subcommand gets a single optional positional arg: path (except report/config)
+    def add_path(p):
+        p.add_argument("path", nargs="?", default=None, help="Path to project root")
+
+    # scan / structure
+    p_scan = sub.add_parser("scan", help="Show folder tree")
+    add_path(p_scan)
+
+    # languages
+    p_langs = sub.add_parser("languages", help="Detect programming languages")
+    add_path(p_langs)
+
+    # analyze — full analysis, must end with "Full analysis complete"
+    p_analyze = sub.add_parser("analyze", help="Full project analysis")
+    add_path(p_analyze)
+
+    # structure
+    p_struct = sub.add_parser("structure", help="Show project structure")
+    add_path(p_struct)
+
+    # dependencies
+    p_deps = sub.add_parser("dependencies", help="Analyze dependencies")
+    add_path(p_deps)
+
+    # metrics
+    p_metrics = sub.add_parser("metrics", help="Show code metrics")
+    add_path(p_metrics)
+
+    # issues
+    p_issues = sub.add_parser("issues", help="Scan common issues")
+    add_path(p_issues)
+
+    # report
+    p_report = sub.add_parser("report", help="Generate full report")
+    # report does not require path; it reads from cached results
+
+    # config
+    p_config = sub.add_parser("config", help="Show/edit configuration")
+    # config does not require path
+
+    return parser
+
+
+def run_engine(engine: type[BaseEngine], path: str | None) -> dict:
+    """Run a single engine and return its result dict."""
+    inst = engine()
+    # If path is None and engine requires it, use "."
+    analysis_path = path if path else "."
+    result = inst.analyze(analysis_path)
+    return result
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    cmd = args.command
+    path = getattr(args, "path", None)
+
+    if cmd == "help" or cmd is None:
+        parser.print_help()
+        return 0
+
+    # Special-case report: aggregate all engines and generate output
+    if cmd == "report":
+        aggregated: dict = {}
+        # Run each engine that has one registered
+        for name, engine_cls in ENGINES.items():
+            if engine_cls is not None:
+                try:
+                    res = run_engine(engine_cls, path)
+                    aggregated[name] = res
+                except Exception as e:
+                    aggregated[name] = {"error": str(e)}
+        # Generate plain-text report
+        from dwpa_cli.__main__ import ReportGeneratorEngine
+        rpt_eng = ReportGeneratorEngine()
+        report_text = rpt_eng.generate(aggregated)
+        print(report_text)
+        return 0
+
+    # Special-case config: no path needed
+    if cmd == "config":
+        print("DWPA config (placeholder)")
+        # TODO: implement config read/write
+        return 0
+
+    # Special-case analyze: run all engines and end with "Full analysis complete"
+    if cmd == "analyze":
+        aggregated: dict = {}
+        # Run each engine that has one registered
+        for name, engine_cls in ENGINES.items():
+            if engine_cls is not None and name != "report" and name != "config":
+                try:
+                    res = run_engine(engine_cls, path)
+                    aggregated[name] = res
+                except Exception as e:
+                    aggregated[name] = {"error": str(e)}
+        # Output each engine's findings
+        for eng_name, eng_data in aggregated.items():
+            findings = eng_data.get("findings", {})
+            print(f"--- {eng_name.title()} ---")
+            if isinstance(findings, dict):
+                for k, v in findings.items():
+                    print(f"  {k}: {v}")
+            else:
+                print(f"  {findings}")
+        # The `analyze` command must end with "Full analysis complete"
+        print("Full analysis complete")
+        return 0
+
+    # Regular engine commands (scan, languages, structure)
+    engine_cls = ENGINES.get(cmd)
+    if engine_cls is None:
+        print(f"{cmd} (placeholder - not yet implemented)")
+        return 0
+
+    try:
+        result = run_engine(engine_cls, path)
+        # Output structured plain-text findings
+        findings = result.get("findings", {})
+        eng_name = result.get("engine", cmd)
+        print(f"--- {eng_name.title()} ---")
+        if isinstance(findings, dict):
+            for k, v in findings.items():
+                print(f"  {k}: {v}")
+        else:
+            print(f"  {findings}")
+    except Exception as e:
+        print(f"Error running {cmd}: {e}")
+        return 1
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
