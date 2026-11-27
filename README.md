@@ -47,6 +47,7 @@ python -m dwpa_cli --help
 ```bash
 pip install pyinstaller
 cd dwpa_cli
+pip install pyinstaller
 pyinstaller --name "dwpa" --onefile __main__.py
 
 # Binary output:
@@ -65,9 +66,18 @@ To install DWPA as a global command:
 # After pip install -e .
 cat <<'EOF'> /usr/local/bin/dwpa
 #!/usr/bin/python
+<<<<<<< HEAD
 import runpy
 runpy.run_module("dwpa_cli", run_name="__main__")
 EOF
+=======
+
+import runpy
+
+runpy.run_module("dwpa_cli", run_name="__main__")
+EOF
+
+>>>>>>> bc48819 (edit README.md)
 chmod +x /usr/local/bin/dwpa
 ```
 ```bash
@@ -285,6 +295,7 @@ python -m dwpa_cli --help
 ```bash
 pip install pyinstaller
 cd dwpa_cli
+pip install pyinstaller
 pyinstaller --name "dwpa" --onefile __main__.py
 
 # Binary hasil di:
@@ -304,9 +315,15 @@ Untuk menginstal DWPA sebagai command global:
 cat <<'EOF'> /usr/local/bin/dwpa
 #!/usr/bin/python
 import runpy
+<<<<<<< HEAD
 runpy.run_module("dwpa_cli", run_name="__main__")
 EOF
 chmod +x /usr/local/bin/dwpa
+=======
+
+runpy.run_module("dwpa_cli", run_name="__main__")
+EOF
+>>>>>>> bc48819 (edit README.md)
 ```
 ```bash
 # Atau salin binary yang sudah dibuild
