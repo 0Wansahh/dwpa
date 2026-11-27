@@ -39,12 +39,13 @@ cd dwpa
 
 pip install -e .
 
-python -m dwpa --help
+python -m dwpa_cli --help
 ```
 
 #### Option 2: Build a standalone binary (for distribution)
 
 ```bash
+pip install pyinstaller
 cd dwpa_cli
 pyinstaller --name "dwpa" --onefile __main__.py
 
@@ -61,11 +62,18 @@ pyinstaller --name "dwpa" --onefile __main__.py
 To install DWPA as a global command:
 
 ```bash
-# After pip install -e ., symlink into PATH (optional)
-ln -s $(which python -m dwpa) /usr/local/bin/dwpa
-
+# After pip install -e .
+cat <<'EOF'> /usr/local/bin/dwpa
+#!/usr/bin/python
+import runpy
+runpy.run_module("dwpa_cli", run_name="__main__")
+EOF
+chmod +x /usr/local/bin/dwpa
+```
+```bash
 # Or copy the built binary
 cp dwpa_cli/dist/dwpa /usr/local/bin/dwpa
+chmod +x /usr/local/bin/dwpa
 
 # Verify
 dwpa --help
@@ -269,12 +277,13 @@ cd dwpa
 
 pip install -e .
 
-python -m dwpa --help
+python -m dwpa_cli --help
 ```
 
 #### Opsi 2: Build binary standalone (untuk distribusi)
 
 ```bash
+pip install pyinstaller
 cd dwpa_cli
 pyinstaller --name "dwpa" --onefile __main__.py
 
@@ -291,11 +300,18 @@ pyinstaller --name "dwpa" --onefile __main__.py
 Untuk menginstal DWPA sebagai command global:
 
 ```bash
-# Setelah pip install -e ., buat symlink ke PATH (opsional)
-ln -s $(which python -m dwpa) /usr/local/bin/dwpa
-
+# Setelah pip install -e .
+cat <<'EOF'> /usr/local/bin/dwpa
+#!/usr/bin/python
+import runpy
+runpy.run_module("dwpa_cli", run_name="__main__")
+EOF
+chmod +x /usr/local/bin/dwpa
+```
+```bash
 # Atau salin binary yang sudah dibuild
 cp dwpa_cli/dist/dwpa /usr/local/bin/dwpa
+chmod +x /usr/local/bin/dwpa
 
 # Verifikasi
 dwpa --help
