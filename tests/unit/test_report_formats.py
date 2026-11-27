@@ -108,15 +108,15 @@ class TestRenderHtml:
 class TestRenderDispatch:
     def test_default_is_text(self, sample_aggregated):
         result = render(sample_aggregated)
-        assert "DW Project Analyzer" in result
+        assert "DWan Project Analyzer" in result
 
     def test_invalid_format_defaults_to_text(self, sample_aggregated):
         result = render(sample_aggregated, "yaml")
-        assert "DW Project Analyzer" in result
+        assert "DWan Project Analyzer" in result
 
     def test_empty_aggregated(self):
         result = render({}, "text")
-        assert "DW Project Analyzer" in result
+        assert "DWan Project Analyzer" in result
         result_json = render({}, "json")
         parsed = json.loads(result_json)
         assert parsed["engines"] == {}

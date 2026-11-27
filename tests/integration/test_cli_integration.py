@@ -55,7 +55,7 @@ class TestCLICommands:
     def test_report_text(self, sample_project):
         res = run_cli(["report", sample_project])
         assert res.returncode == 0
-        assert "DW Project Analyzer" in res.stdout
+        assert "DWan Project Analyzer" in res.stdout
 
     def test_report_json(self, sample_project):
         res = run_cli(["report", sample_project, "--format", "json"])

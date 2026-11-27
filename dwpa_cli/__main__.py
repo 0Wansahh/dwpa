@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""DWPA — DW Project Analyzer CLI.
+"""DWPA — DWan Project Analyzer CLI.
 
 Usage:
     python -m dwpa <command> [path]
@@ -89,7 +89,7 @@ class ReportGeneratorEngine(BaseEng):
         """
         lines: list[str] = [
             "=" * 60,
-            "   DW Project Analyzer — Full Report",
+            "   DWan Project Analyzer — Full Report",
             "=" * 60,
         ]
         # Walk the aggregated findings
@@ -111,7 +111,7 @@ class ReportGeneratorEngine(BaseEng):
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="dwpa",
-        description="DW Project Analyzer — analyze project structure, languages, metrics, and issues.",
+        description="DWan Project Analyzer — analyze project structure, languages, metrics, and issues.",
     )
     sub = parser.add_subparsers(dest="command", help="Available commands")
 
@@ -291,15 +291,14 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         result = run_engine(engine_cls, path)
-        # Output structured plain-text findings
+        # Output structured plain-text findings; a `tree` finding renders
+        # verbatim (line-by-line) instead of a Python list literal.
         findings = result.get("findings", {})
         eng_name = result.get("engine", cmd)
+        from dwpa_core.report_formats import format_findings_text
         print(f"--- {eng_name.title()} ---")
-        if isinstance(findings, dict):
-            for k, v in findings.items():
-                print(f"  {k}: {v}")
-        else:
-            print(f"  {findings}")
+        for line in format_findings_text(findings):
+            print(line)
     except Exception as e:
         print(f"Error running {cmd}: {e}")
         return 1

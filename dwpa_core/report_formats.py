@@ -15,35 +15,54 @@ from typing import Any
 SCHEMA_VERSION = "1.0.0"
 
 
+def format_findings_text(findings: dict[str, Any], indent: str = "  ") -> list[str]:
+    """Render an engine's findings dict to a list of indented text lines.
+
+    A `tree` value (a list of pre-formatted lines) is printed verbatim so the
+    structure engine's output reads like the `tree` command; other lists
+    become bullets and dicts become nested `key: value` pairs.
+    """
+    lines: list[str] = []
+    if not isinstance(findings, dict):
+        return [f"{indent}{findings}"]
+    for key, value in findings.items():
+        if key == "tree" and isinstance(value, list):
+            lines.extend(f"{indent}{line}" for line in value)
+        elif isinstance(value, dict):
+            lines.append(f"{indent}{key}:")
+            for sub, val in value.items():
+                lines.append(f"{indent}  {sub}: {val}")
+        elif isinstance(value, list):
+            if not value:
+                lines.append(f"{indent}{key}: (none)")
+            else:
+                lines.append(f"{indent}{key} ({len(value)} items):")
+                for item in value[:20]:
+                    if isinstance(item, dict):
+                        compact = ", ".join(f"{k}={v}" for k, v in item.items())
+                        lines.append(f"{indent}  - {compact}")
+                    else:
+                        lines.append(f"{indent}  - {item}")
+                if len(value) > 20:
+                    lines.append(f"{indent}  ... and {len(value) - 20} more")
+        else:
+            lines.append(f"{indent}{key}: {value}")
+    return lines
+
+
 def render_text(aggregated: dict[str, Any], schema_version: str = SCHEMA_VERSION) -> str:
     """Render aggregated engine results as plain text."""
     lines: list[str] = [
         "=" * 60,
-        "   DW Project Analyzer — Full Report",
+        "   DWan Project Analyzer — Full Report",
         f"   Generated: {datetime.datetime.now().isoformat()}",
         f"   Schema: {schema_version}",
         "=" * 60,
     ]
 
     for eng_name, eng_data in aggregated.items():
-        findings = eng_data.get("findings", {})
         lines.append(f"\n--- {eng_name.title()} ---")
-        if isinstance(findings, dict):
-            for k, v in findings.items():
-                if isinstance(v, dict):
-                    lines.append(f"  {k}:")
-                    for sk, sv in v.items():
-                        lines.append(f"    {sk}: {sv}")
-                elif isinstance(v, list) and len(v) > 0:
-                    lines.append(f"  {k} ({len(v)} items):")
-                    for item in v[:20]:
-                        lines.append(f"    - {item}")
-                    if len(v) > 20:
-                        lines.append(f"    ... and {len(v) - 20} more")
-                else:
-                    lines.append(f"  {k}: {v}")
-        else:
-            lines.append(f"  {findings}")
+        lines.extend(format_findings_text(eng_data.get("findings", {})))
 
     lines.append("\n" + "=" * 60)
     return "\n".join(lines)
@@ -198,7 +217,7 @@ def render_html(aggregated: dict[str, Any], schema_version: str = SCHEMA_VERSION
   {engines_html}
 
   <footer style="text-align:center; color:#999; font-size:0.8em; margin-top:20px;">
-    DWPA — DW Project Analyzer
+    DWPA — DWan Project Analyzer
   </footer>
 </body>
 </html>"""
@@ -214,7 +233,10 @@ def _findings_to_html(findings: Any) -> str:
     parts = []
     for k, v in findings.items():
         key_html = html.escape(str(k))
-        if isinstance(v, dict):
+        if k == "tree" and isinstance(v, list):
+            tree_text = "\n".join(str(line) for line in v)
+            parts.append(f"<pre class='tree'>{html.escape(tree_text)}</pre>")
+        elif isinstance(v, dict):
             inner = "".join(f"<li><strong>{html.escape(str(sk))}:</strong> {html.escape(str(sv))}</li>" for sk, sv in v.items())
             parts.append(f"<details><summary>{key_html}</summary><ul>{inner}</ul></details>")
         elif isinstance(v, list):
