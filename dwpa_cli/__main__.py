@@ -130,7 +130,7 @@ def build_parser() -> argparse.ArgumentParser:
     # analyze — full analysis, must end with "Full analysis complete"
     p_analyze = sub.add_parser("analyze", help="Full project analysis")
     add_path(p_analyze)
-    p_analyze.add_argument("--format", "-f", choices=["text", "json", "html"], default="text",
+    p_analyze.add_argument("--format", "-f", choices=["text", "json", "html"], default=None,
                           help="Output format: text (default), json, or html")
     p_analyze.add_argument("--output", "-o", default=None,
                            help="Write analysis to file instead of stdout")
@@ -153,7 +153,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     # report
     p_report = sub.add_parser("report", help="Generate full report")
-    p_report.add_argument("--format", "-f", choices=["text", "json", "html"], default="text",
+    p_report.add_argument("--format", "-f", choices=["text", "json", "html"], default=None,
                          help="Output format: text (default), json, or html")
     p_report.add_argument("--output", "-o", default=None,
                           help="Write report to file instead of stdout")
@@ -161,7 +161,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     # config
     p_config = sub.add_parser("config", help="Show/edit configuration")
-    # config does not require path
+    p_config.add_argument("--set", nargs=2, metavar=("KEY", "VALUE"),
+                          help="Set a config value (e.g. --set output.format json)")
+    p_config.add_argument("--get", metavar="KEY",
+                          help="Get a config value (e.g. --get output.format)")
+    p_config.add_argument("--path", action="store_true", help="Show config file path")
+    p_config.add_argument("--reset", action="store_true", help="Reset config to defaults")
 
     return parser
 
@@ -197,9 +202,12 @@ def main(argv: list[str] | None = None) -> int:
                     aggregated[name] = res
                 except Exception as e:
                     aggregated[name] = {"error": str(e)}
-        # Use the new format renderer
+        # Use the new format renderer (fall back to config default)
         from dwpa_core.report_formats import render
-        fmt = getattr(args, "format", "text")
+        from dwpa_core.config import load_config, get_value
+        fmt = getattr(args, "format", None)
+        if fmt is None:
+            fmt = get_value(load_config(), "output.format") or "text"
         report_text = render(aggregated, fmt)
         out_path = getattr(args, "output", None)
         if out_path:
@@ -210,10 +218,40 @@ def main(argv: list[str] | None = None) -> int:
             print(report_text)
         return 0
 
-    # Special-case config: no path needed
+    # Special-case config: read/edit the persistent config file
     if cmd == "config":
-        print("DWPA config (placeholder)")
-        # TODO: implement config read/write
+        from dwpa_core.config import (
+            load_config, save_config, get_value, set_value,
+            parse_value, reset_config, format_config, get_config_path,
+        )
+        if args.path:
+            print(get_config_path())
+            return 0
+        if args.reset:
+            reset_config()
+            print("Configuration reset to defaults.")
+            return 0
+        if args.set:
+            key, raw_value = args.set
+            cfg = load_config()
+            value = parse_value(raw_value)
+            if not set_value(cfg, key, value):
+                print(f"Error: unknown config key '{key}'. Valid keys: output.format, "
+                      f"output.color, scan.exclude, issues.max_lines", file=sys.stderr)
+                return 1
+            save_config(cfg)
+            print(f"Set {key} = {value}")
+            return 0
+        if args.get:
+            cfg = load_config()
+            value = get_value(cfg, args.get)
+            if value is None:
+                print(f"Error: unknown config key '{args.get}'", file=sys.stderr)
+                return 1
+            print(value)
+            return 0
+        # No flags: show full config
+        print(format_config(load_config()))
         return 0
 
     # Special-case analyze: run all engines and end with "Full analysis complete"
@@ -227,9 +265,12 @@ def main(argv: list[str] | None = None) -> int:
                     aggregated[name] = res
                 except Exception as e:
                     aggregated[name] = {"error": str(e)}
-        # Use format renderer
+        # Use format renderer (fall back to config default)
         from dwpa_core.report_formats import render
-        fmt = getattr(args, "format", "text")
+        from dwpa_core.config import load_config, get_value
+        fmt = getattr(args, "format", None)
+        if fmt is None:
+            fmt = get_value(load_config(), "output.format") or "text"
         report_text = render(aggregated, fmt)
         out_path = getattr(args, "output", None)
         if out_path:

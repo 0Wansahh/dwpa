@@ -104,6 +104,34 @@ dwpa report <path> -f json -o report.json   # Simpan ke file
 | `json` | Data terstruktur `{"report_type", "schema_version", "engines": {...}}` |
 | `html` | Halaman HTML dengan summary card dan section per engine |
 
+### Konfigurasi
+
+Command `config` mengelola pengaturan persistent (disimpan di `~/.config/dwpa/config.json`):
+
+```
+dwpa config                      # Tampilkan konfigurasi saat ini
+dwpa config --set KEY VALUE      # Set nilai (mis. --set output.format json)
+dwpa config --get KEY            # Ambil satu nilai
+dwpa config --path               # Tampilkan path file konfigurasi
+dwpa config --reset              # Kembalikan ke default
+```
+
+Key yang tersedia:
+
+| Key | Default | Deskripsi |
+|-----|---------|-----------|
+| `output.format` | `text` | Format default untuk `report`/`analyze` (`text`, `json`, `html`) |
+| `output.color` | `false` | Warna output (reserved) |
+| `scan.exclude` | list VCS/cache | Direktori yang dilewati saat scan |
+| `issues.max_lines` | `500` | Ambang ukuran file untuk flag "complex" |
+
+Contoh:
+
+```bash
+dwpa config --set output.format json   # Semua report default JSON
+dwpa config --set issues.max_lines 800 # File >800 LOC dianggap complex
+```
+
 ### Contoh
 
 ```bash
@@ -136,7 +164,8 @@ DWPA menggunakan arsitektur **plugin-based**:
 dwpa/
 ├── dwpa_core/
 │   ├── engine_base.py      # BaseEngine ABC + register()
-│   └── report_formats.py   # Report renderers: text, json, html
+│   ├── report_formats.py   # Report renderers: text, json, html
+│   └── config.py           # Persistent config (JSON, dot-notation keys)
 ├── dwpa_plugins/
 │   ├── structure.py        # StructureEngine
 │   ├── languages.py        # LanguagesEngine
