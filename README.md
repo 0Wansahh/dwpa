@@ -21,6 +21,9 @@ DWPA analyzes a project folder and reports:
 | **Dependencies** | Scan dependency manifest files (requirements.txt, package.json, etc.) |
 | **Metrics** | Lines of code (LOC), language distribution, files per extension |
 | **Issues** | Detect TODO comments, print statements, and complex files |
+| **Health** | Project health assessment: score (0–100), status, key metrics |
+| **Compare** | Side-by-side comparison of two projects (differences & common) |
+| **Search** | Search functions, classes, variables, and symbols by pattern |
 | **Report** | Aggregate all engines into one output |
 | **Analyze** | Run all engines at once, ending with "Full analysis complete" |
 
@@ -94,8 +97,11 @@ dwpa dependencies <path> # Analyze dependencies
 dwpa metrics <path>      # Show code metrics
 dwpa issues <path>       # Scan common issues
 dwpa analyze <path>      # Run all engines (full analysis)
-dwpa report              # Generate aggregate report
+dwpa report <path>       # Generate aggregate report
 dwpa config              # Show/edit configuration
+dwpa health [path]       # Project health assessment (score, status)
+dwpa compare <a> <b>    # Compare two project analyses
+dwpa search <pattern>    # Search symbols (functions, classes, etc.)
 ```
 
 #### Report Formats
@@ -143,6 +149,58 @@ dwpa config --set output.format json   # All reports default to JSON
 dwpa config --set issues.max_lines 800 # Files >800 LOC are "complex"
 ```
 
+#### Health Assessment
+
+The `health` command evaluates project health and returns a score (0–100):
+
+```
+dwpa health [path]                 # Quick health check (score + status)
+dwpa health [path] --verbose       # Detailed breakdown with issue counts
+dwpa health [path] -o health.json  # Write report to file
+```
+
+Score ranges:
+
+| Score | Status |
+|-------|--------|
+| 0–39 | Critical |
+| 40–69 | Warning |
+| 70–84 | Good |
+| 85–100 | Excellent |
+
+#### Compare Two Projects
+
+The `compare` command runs analysis on two project paths and shows differences:
+
+```
+dwpa compare <project_a> <project_b>          # Side-by-side comparison
+dwpa compare <project_a> <project_b> -f json  # JSON output
+dwpa compare <project_a> <project_b> -o cmp.json  # Save to file
+```
+
+Shows: language differences, metric differences (LOC, files, etc.), dependency
+added/removed in each project, and top issues.
+
+#### Search Symbols
+
+The `search` command finds functions, classes, variables, and symbols by pattern:
+
+```
+dwpa search "greet"                       # Search all symbol types
+dwpa search "Engine" --type class          # Search classes only
+dwpa search "def " --type function --limit 20  # Top 20 functions
+dwpa search "import" --type symbol         # Search symbols (import statements)
+```
+
+Options:
+
+| Option | Description |
+|--------|-------------|
+| `--type, -t` | `function`, `class`, `variable`, `symbol`, or `all` (default) |
+| `--limit, -l` | Max results to show (default: 50) |
+
+Search runs in the current directory by default.
+
 #### Examples
 
 ```bash
@@ -160,12 +218,27 @@ dwpa issues /path/to/your/project
 
 # Run with no path argument (defaults to current directory)
 dwpa analyze
+
+# Project health check
+dwpa health /path/to/your/project
+dwpa health --verbose          # Detailed breakdown
+
+# Compare two projects
+dwpa compare /path/to/old-project /path/to/new-project
+dwpa compare /path/to/a /path/to/b -f json -o comparison.json
+
+# Search for symbols
+dwpa search "greet"           # Search in current directory
+dwpa search "BaseEngine" --type class
+dwpa search "def " --limit 10
 ```
 
 #### Output
 
 All commands produce structured plain-text output. The `analyze` command
 aggregates every engine and ends with **"Full analysis complete"**.
+
+---
 
 ### Architecture
 
@@ -262,6 +335,9 @@ DWPA menganalisis folder project dan memberikan informasi:
 | **Dependencies** | Scan file manifest dependencies (requirements.txt, package.json, dll.) |
 | **Metrics** | Jumlah baris kode (LOC), distribusi bahasa, jumlah file per ekstensi |
 | **Issues** | Deteksi TODO comments, print statements, dan file kompleks |
+| **Health** | Penilaian kesehatan project: skor (0–100), status, metrik kunci |
+| **Compare** | Perbandingan dua project secara side-by-side (perbedaan & kesamaan) |
+| **Search** | Cari fungsi, class, variabel, dan simbol berdasarkan pattern |
 | **Report** | Agregasi semua engine menjadi satu output |
 | **Analyze** | Jalankan semua engine sekaligus, diakhiri "Full analysis complete" |
 
@@ -327,16 +403,18 @@ dwpa --help
 
 #### Subcommand
 
-```
+```bash
 dwpa scan <path>         # Tampilkan folder tree
-dwpa languages <path>    # Deteksi bahasa yang digunakan
 dwpa structure <path>    # Struktur project (alias untuk scan)
 dwpa dependencies <path> # Analisis dependencies
 dwpa metrics <path>      # Tampilkan metrik kode
 dwpa issues <path>       # Scan common issues
 dwpa analyze <path>      # Jalankan semua engine (full analysis)
-dwpa report              # Generate report agregat
+dwpa report <path>       # Generate report agregat
 dwpa config              # Tampilkan/atur konfigurasi
+dwpa health [path]       # Penilaian kesehatan project (score, status)
+dwpa compare <a> <b>    # Bandingkan dua analisis project
+dwpa search <pattern>    # Cari simbol (fungsi, class, dst.)
 ```
 
 #### Format Report
@@ -384,6 +462,58 @@ dwpa config --set output.format json   # Semua report default JSON
 dwpa config --set issues.max_lines 800 # File >800 LOC dianggap complex
 ```
 
+#### Penilaian Kesehatan Project
+
+Perintah `health` mengevaluasi kesehatan project dan mengembalikan skor (0–100):
+
+```
+dwpa health [path]                 # Cek kesehatan quickly (score + status)
+dwpa health [path] --verbose       # Rincian detail dengan hitungan issue
+dwpa health [path] -o health.json  # Tulis report ke file
+```
+
+Rentang skor:
+
+| Skor | Status |
+|------|--------|
+| 0–39 | Kritis |
+| 40–69 | Peringatan |
+| 70–84 | Baik |
+| 85–100 | Luar Biasa |
+
+#### Perbandingan Dua Project
+
+Perintah `compare` menjalankan analisis pada dua jalur project dan menampilkan perbedaan:
+
+```
+dwpa compare <project_a> <project_b>          # Perbandingan side-by-side
+dwpa compare <project_a> <project_b> -f json  # Output JSON
+dwpa compare <project_a> <project_b> -o cmp.json  # Simpan ke file
+```
+
+Menampilkan: perbedaan bahasa, perbedaan metrik (LOC, file, dll.), dependensi
+ditambahkan/dihapus di setiap project, dan top issue teratas.
+
+#### Cari Simbol
+
+Perintah `search` mencari fungsi, class, variabel, dan simbol berdasarkan pattern:
+
+```
+dwpa search "greet"                       # Cari semua tipe simbol
+dwpa search "Engine" --type class         # Cari class saja
+dwpa search "def " --type function --limit 20  # Top 20 fungsi
+dwpa search "import" --type symbol        # Cari simbol (pernyataan import)
+```
+
+Opsi:
+
+| Opsi | Deskripsi |
+|------|-----------|
+| `--type, -t` | `function`, `class`, `variable`, `symbol`, atau `all` (default) |
+| `--limit, -l` | Maksimum hasil yang ditampilkan (default: 50) |
+
+Search berjalan di direktori saat ini secara default.
+
 #### Contoh
 
 ```bash
@@ -393,14 +523,27 @@ dwpa analyze /path/to/your/project
 # Hanya deteksi dependencies
 dwpa dependencies /path/to/your/project
 
-# Lihat metrik LOC
+# Tampilkan metrik LOC
 dwpa metrics /path/to/your/project
 
 # Scan issues (TODO, print statements)
 dwpa issues /path/to/your/project
 
-# Jalankan tanpa argument path (default: folder saat ini)
+# Jalankan tanpa path argumen (default ke direktori saat ini)
 dwpa analyze
+
+# Penilaian kesehatan project
+dwpa health /path/to/your/project
+dwpa health --verbose          # Rincian detail
+
+# Perbandingan dua project
+dwpa compare /path/to/project-lama /path/to/project-baru
+dwpa compare /path/to/a /path/to/b -f json -o perbandingan.json
+
+# Cari simbol
+dwpa search "greet"           # Cari di direktori saat ini
+dwpa search "BaseEngine" --type class
+dwpa search "def " --limit 10
 ```
 
 #### Output
