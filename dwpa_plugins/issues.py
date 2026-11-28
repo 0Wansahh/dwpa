@@ -1,11 +1,40 @@
+"""Issues engine: scan for common code issues and anti-patterns.
+
+Checks performed:
+- TODO / FIXME / HACK comments
+- print / debug statements
+- Long lines (> 120 chars)
+- Mixed tab-and-space indentation
+- Trailing whitespace
+"""
+
+import os
+import re
+
 from dwpa_core.engine_base import BaseEngine, register
 
 
-# English descriptions for each issue type, shown to the user
-_ISSUE_DESC = {
-    "todo": "todo comment found — Unresolved TODO comment in the code",
-    "print_statement": "print_statement detected — Debug print statement (possible debug artifact)",
+# English descriptions for each issue type
+_ISSUE_DESC: dict[str, str] = {
+    "todo":                "todo comment found — Unresolved TODO/FIXME comment in the code",
+    "print_statement":     "print_statement detected — Debug print statement (possible debug artifact)",
+    "long_line":           "long line — line exceeds 120 characters",
+    "mixed_indentation":   "mixed tabs and spaces — file uses both tabs and spaces for indentation",
+    "trailing_whitespace": "trailing whitespace — line ends with space or tab characters",
 }
+
+_LONG_LINE_THRESHOLD = 120
+_MAX_REPORTED = 50
+
+
+# Patterns that indicate a TODO/FIXME/HACK comment
+_TODO_RE = re.compile(
+    r"^\s*(?:#\s*|//\s*|/\*\s*|<!--\s*|;?\s*|\*)?(?:TODO|FIXME|HACK|XXX)\b",
+    re.IGNORECASE,
+)
+
+# Keywords that indicate a print/debug statement
+_PRINT_KEYWORDS = ("print(", "console.log", "system.out.println", "println(")
 
 
 @register("issues")
@@ -13,69 +42,94 @@ class IssuesEngine(BaseEngine):
     """Engine that scans for common code issues and anti-patterns."""
 
     def analyze(self, path: str) -> dict:
-        import os
-
         root = os.path.abspath(path)
         issues: list[dict[str, str]] = []
+        complex_files: set[str] = set()
+        file_tab_usage: dict[str, dict] = {}  # fname → {"has_tab": bool, "has_space": bool}
 
         for dirpath, _dirnames, filenames in os.walk(root):
             for fname in filenames:
                 fpath = os.path.join(dirpath, fname)
+                rel = os.path.relpath(fpath, root)
                 try:
                     with open(fpath, "r", encoding="utf-8", errors="ignore") as f:
-                        content = f.read()
-                    lines = content.splitlines()
-                    for i, line in enumerate(lines, start=1):
-                        normalized = line.strip()
-                        # Strip leading comment markers for pattern detection
-                        # TODO comments
-                        todo_clean = normalized
-                        for prefix in ["#", "//", "/*"]:
-                            if todo_clean.startswith(prefix):
-                                todo_clean = todo_clean[len(prefix):].strip()
-                                break
-                        if todo_clean.upper().startswith("TODO"):
-                            issues.append({
-                                "type": "todo",
-                                "file": fname,
-                                "line": i,
-                                "message": _ISSUE_DESC["todo"],
-                                "code_line": normalized,
-                            })
-                        # print statements (language-specific heuristics)
-                        if "__builtins__" not in normalized and any(
-                            kw in normalized.lower()
-                            for kw in ["print(", "console.log", "System.out.println"]
-                        ):
-                            # Skip import statements
-                            if not normalized.startswith("import ") and not normalized.startswith("from "):
-                                issues.append({
-                                    "type": "print_statement",
-                                    "file": fname,
-                                    "line": i,
-                                    "message": _ISSUE_DESC["print_statement"],
-                                    "code_line": normalized,
-                                })
-                        # Large files (more than 100 lines in single file)
-                        # We'll flag at file level
-                except Exception:
-                    pass
+                        lines = f.read().splitlines()
+                except (OSError, UnicodeDecodeError):
+                    continue
 
-        # Flag files with many issues
+                file_tab_usage[rel] = {"has_tab": False, "has_space": False}
+
+                for i, raw in enumerate(lines, start=1):
+                    normalized = raw.rstrip()
+
+                    # ---- TODO / FIXME / HACK ----
+                    if _TODO_RE.match(normalized):
+                        issues.append({
+                            "type": "todo",
+                            "file": rel,
+                            "line": i,
+                            "message": _ISSUE_DESC["todo"],
+                            "code_line": normalized,
+                        })
+
+                    # ---- print / debug statements ----
+                    if self._is_print(normalized):
+                        issues.append({
+                            "type": "print_statement",
+                            "file": rel,
+                            "line": i,
+                            "message": _ISSUE_DESC["print_statement"],
+                            "code_line": normalized,
+                        })
+
+                    # ---- long line ----
+                    if len(raw) > _LONG_LINE_THRESHOLD:
+                        issues.append({
+                            "type": "long_line",
+                            "file": rel,
+                            "line": i,
+                            "message": _ISSUE_DESC["long_line"],
+                            "code_line": normalized[:60] + "…" if len(normalized) > 60 else normalized,
+                        })
+
+                    # ---- trailing whitespace ----
+                    if raw != normalized:  # raw had trailing chars that rstrip removed
+                        issues.append({
+                            "type": "trailing_whitespace",
+                            "file": rel,
+                            "line": i,
+                            "message": _ISSUE_DESC["trailing_whitespace"],
+                            "code_line": "",
+                        })
+
+                    # track indentation style
+                    if raw and raw[0] == "\t":
+                        file_tab_usage[rel]["has_tab"] = True
+                    elif raw.startswith("  ") or (raw and raw[0] == " " and len(raw.lstrip()) > 0):
+                        file_tab_usage[rel]["has_space"] = True
+
+                # ---- mixed indentation (file-level) ----
+                usage = file_tab_usage[rel]
+                if usage["has_tab"] and usage["has_space"]:
+                    issues.append({
+                        "type": "mixed_indentation",
+                        "file": rel,
+                        "line": 0,
+                        "message": _ISSUE_DESC["mixed_indentation"],
+                        "code_line": "",
+                    })
+
+        # Flag files with > 5 issues as "complex"
         issue_by_file: dict[str, int] = {}
         for issue in issues:
             fname = issue["file"]
             issue_by_file[fname] = issue_by_file.get(fname, 0) + 1
-
-        # Flag files with > 5 issues as "complex"
-        complex_files: list[str] = [
-            f for f, count in issue_by_file.items() if count > 5
-        ]
+        complex_files = {f for f, c in issue_by_file.items() if c > 5}
 
         findings = {
-            "issues": issues[:50],  # limit to first 50
+            "issues": issues[:_MAX_REPORTED],
             "issue_count": len(issues),
-            "complex_files": complex_files,
+            "complex_files": sorted(complex_files),
         }
         return {
             "engine": "issues",
@@ -83,3 +137,13 @@ class IssuesEngine(BaseEngine):
             "findings": findings,
             "metadata": {},
         }
+
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _is_print(line: str) -> bool:
+        """Return True if the line contains a print/debug statement."""
+        if line.startswith(("import ", "from ")):
+            return False
+        lower = line.lower()
+        return any(kw in lower for kw in _PRINT_KEYWORDS)

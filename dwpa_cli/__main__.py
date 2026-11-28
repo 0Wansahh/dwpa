@@ -208,7 +208,9 @@ def main(argv: list[str] | None = None) -> int:
         fmt = getattr(args, "format", None)
         if fmt is None:
             fmt = get_value(load_config(), "output.format") or "text"
-        report_text = render(aggregated, fmt)
+        # Pass color setting from config
+        color = get_value(load_config(), "output.color")
+        report_text = render(aggregated, fmt, color=color)
         out_path = getattr(args, "output", None)
         if out_path:
             with open(out_path, "w", encoding="utf-8") as f:
@@ -271,16 +273,17 @@ def main(argv: list[str] | None = None) -> int:
         fmt = getattr(args, "format", None)
         if fmt is None:
             fmt = get_value(load_config(), "output.format") or "text"
-        report_text = render(aggregated, fmt)
+        # Pass color setting from config
+        color = get_value(load_config(), "output.color")
+        report_text = render(aggregated, fmt, color=color)
         out_path = getattr(args, "output", None)
         if out_path:
             with open(out_path, "w", encoding="utf-8") as f:
                 f.write(report_text)
             print(f"Analysis written to {out_path} ({fmt})")
-            print("Full analysis complete")
         else:
             print(report_text)
-            print("Full analysis complete")
+        print("Full analysis complete")
         return 0
 
     # Regular engine commands (scan, languages, structure)

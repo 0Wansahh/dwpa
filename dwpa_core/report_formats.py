@@ -11,26 +11,50 @@ import html
 import datetime
 from typing import Any
 
+from dwpa_core.colors import ColorScheme
+
 
 SCHEMA_VERSION = "1.0.0"
 
 
-def format_findings_text(findings: dict[str, Any], indent: str = "  ") -> list[str]:
+def _colorize_tree_line(line: str, cs: ColorScheme) -> str:
+    """Color a single tree line: directories cyan, files green, root bold."""
+    # Root directory name (no tree characters, no leading indent)
+    stripped = line.strip()
+    if not stripped:
+        return line
+    # If line ends with '/' it is a directory
+    if stripped.endswith("/") or "├──" in line and line.rstrip().endswith("/") or "└──" in line and line.rstrip().endswith("/"):
+        return cs.cyan(line)
+    # Root name line (no tree characters)
+    if not any(c in line for c in "├└─ "):
+        return cs.bold(line)
+    # Default file line
+    return cs.green(line)
+
+
+def format_findings_text(
+    findings: dict[str, Any],
+    indent: str = "  ",
+    cs: ColorScheme | None = None,
+) -> list[str]:
     """Render an engine's findings dict to a list of indented text lines.
 
     A `tree` value (a list of pre-formatted lines) is printed verbatim so the
     structure engine's output reads like the `tree` command; other lists
     become bullets and dicts become nested `key: value` pairs.
     """
+    cs = cs or ColorScheme(enabled=False)
     lines: list[str] = []
     if not isinstance(findings, dict):
         return [f"{indent}{findings}"]
     for key, value in findings.items():
         if key == "tree" and isinstance(value, list):
-            lines.extend(f"{indent}{line}" for line in value)
+            for line in value:
+                lines.append(f"{indent}{_colorize_tree_line(line, cs)}")
         elif key == "issues" and isinstance(value, list):
-            # Special rendering for issues: [file:line] message
-            lines.append(f"{indent}{key} ({len(value)} items):")
+            cs_key = cs.yellow(key)
+            lines.append(f"{indent}{cs_key} ({len(value)} items):")
             for item in value[:20]:
                 item_type = item.get("type", "")
                 fname = item.get("file", "")
@@ -38,13 +62,21 @@ def format_findings_text(findings: dict[str, Any], indent: str = "  ") -> list[s
                 msg = item.get("message", "")
                 code = item.get("code_line", "")
                 if code:
-                    lines.append(f"{indent}  - [{fname}:{lineno}] {msg}: `{code}`")
+                    entry = f"{indent}  - [{fname}:{lineno}] {msg}: `{code}`"
                 else:
-                    lines.append(f"{indent}  - [{fname}:{lineno}] {msg}")
+                    entry = f"{indent}  - [{fname}:{lineno}] {msg}"
+                lines.append(cs.yellow(entry))
             if len(value) > 20:
                 lines.append(f"{indent}  ... and {len(value) - 20} more")
+        elif key == "complex_files" and isinstance(value, list):
+            if value:
+                lines.append(f"{indent}{cs.red(key)} ({len(value)} items):")
+                for item in value[:20]:
+                    lines.append(cs.red(f"{indent}  - {item}"))
+            else:
+                lines.append(f"{indent}{key}: (none)")
         elif isinstance(value, dict):
-            lines.append(f"{indent}{key}:")
+            lines.append(f"{indent}{cs.bold(key)}:")
             for sub, val in value.items():
                 lines.append(f"{indent}  {sub}: {val}")
         elif isinstance(value, list):
@@ -65,25 +97,33 @@ def format_findings_text(findings: dict[str, Any], indent: str = "  ") -> list[s
     return lines
 
 
-def render_text(aggregated: dict[str, Any], schema_version: str = SCHEMA_VERSION) -> str:
-    """Render aggregated engine results as plain text."""
+def render_text(
+    aggregated: dict[str, Any],
+    schema_version: str = SCHEMA_VERSION,
+    color: bool = False,
+) -> str:
+    """Render aggregated engine results as plain text (optionally colored)."""
+    cs = ColorScheme(enabled=color)
+    title_line = "=" * 60
+    title_header = f"   {cs.bold(cs.cyan('DWan Project Analyzer — Full Report'))}"
     lines: list[str] = [
-        "=" * 60,
-        "   DWan Project Analyzer — Full Report",
-        f"   Generated: {datetime.datetime.now().isoformat()}",
-        f"   Schema: {schema_version}",
-        "=" * 60,
+        cs.bold(cs.dim(title_line)),
+        title_header,
+        cs.dim(f"   Generated: {datetime.datetime.now().isoformat()}"),
+        cs.dim(f"   Schema: {schema_version}"),
+        cs.bold(cs.dim(title_line)),
     ]
 
     for eng_name, eng_data in aggregated.items():
-        lines.append(f"\n--- {eng_name.title()} ---")
-        lines.extend(format_findings_text(eng_data.get("findings", {})))
+        section = cs.bold(cs.green(f"\n--- {eng_name.title()} ---"))
+        lines.append(section)
+        lines.extend(format_findings_text(eng_data.get("findings", {}), cs=cs))
 
-    lines.append("\n" + "=" * 60)
+    lines.append("\n" + cs.bold(cs.dim(title_line)))
     return "\n".join(lines)
 
 
-def render_json(aggregated: dict[str, Any], schema_version: str = SCHEMA_VERSION) -> str:
+def render_json(aggregated: dict[str, Any], schema_version: str = SCHEMA_VERSION, **kwargs) -> str:
     """Render aggregated engine results as JSON."""
     payload = {
         "report_type": "dwpa_project_report",
@@ -103,7 +143,7 @@ def render_json(aggregated: dict[str, Any], schema_version: str = SCHEMA_VERSION
     return json.dumps(payload, indent=2, ensure_ascii=False)
 
 
-def render_html(aggregated: dict[str, Any], schema_version: str = SCHEMA_VERSION) -> str:
+def render_html(aggregated: dict[str, Any], schema_version: str = SCHEMA_VERSION, **kwargs) -> str:
     """Render aggregated engine results as an HTML page."""
     generated = datetime.datetime.now().isoformat()
 
@@ -263,12 +303,13 @@ def _findings_to_html(findings: Any) -> str:
     return "\n".join(parts)
 
 
-def render(aggregated: dict[str, Any], fmt: str = "text") -> str:
+def render(aggregated: dict[str, Any], fmt: str = "text", color: bool = False) -> str:
     """Dispatch to the correct renderer.
 
     Args:
         aggregated: Dict of engine results.
         fmt: One of 'text', 'json', 'html'.
+        color: When True and fmt='text', apply ANSI colors.
 
     Returns:
         Formatted report string.
@@ -279,4 +320,4 @@ def render(aggregated: dict[str, Any], fmt: str = "text") -> str:
         "html": render_html,
     }
     renderer = renderers.get(fmt, render_text)
-    return renderer(aggregated)
+    return renderer(aggregated, color=color)
