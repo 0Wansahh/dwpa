@@ -28,6 +28,21 @@ def format_findings_text(findings: dict[str, Any], indent: str = "  ") -> list[s
     for key, value in findings.items():
         if key == "tree" and isinstance(value, list):
             lines.extend(f"{indent}{line}" for line in value)
+        elif key == "issues" and isinstance(value, list):
+            # Special rendering for issues: [file:line] message
+            lines.append(f"{indent}{key} ({len(value)} items):")
+            for item in value[:20]:
+                item_type = item.get("type", "")
+                fname = item.get("file", "")
+                lineno = item.get("line", "")
+                msg = item.get("message", "")
+                code = item.get("code_line", "")
+                if code:
+                    lines.append(f"{indent}  - [{fname}:{lineno}] {msg}: `{code}`")
+                else:
+                    lines.append(f"{indent}  - [{fname}:{lineno}] {msg}")
+            if len(value) > 20:
+                lines.append(f"{indent}  ... and {len(value) - 20} more")
         elif isinstance(value, dict):
             lines.append(f"{indent}{key}:")
             for sub, val in value.items():
@@ -43,8 +58,8 @@ def format_findings_text(findings: dict[str, Any], indent: str = "  ") -> list[s
                         lines.append(f"{indent}  - {compact}")
                     else:
                         lines.append(f"{indent}  - {item}")
-                if len(value) > 20:
-                    lines.append(f"{indent}  ... and {len(value) - 20} more")
+            if len(value) > 20:
+                lines.append(f"{indent}  ... and {len(value) - 20} more")
         else:
             lines.append(f"{indent}{key}: {value}")
     return lines

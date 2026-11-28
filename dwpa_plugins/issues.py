@@ -1,6 +1,13 @@
 from dwpa_core.engine_base import BaseEngine, register
 
 
+# English descriptions for each issue type, shown to the user
+_ISSUE_DESC = {
+    "todo": "todo comment found — Unresolved TODO comment in the code",
+    "print_statement": "print_statement detected — Debug print statement (possible debug artifact)",
+}
+
+
 @register("issues")
 class IssuesEngine(BaseEngine):
     """Engine that scans for common code issues and anti-patterns."""
@@ -32,7 +39,8 @@ class IssuesEngine(BaseEngine):
                                 "type": "todo",
                                 "file": fname,
                                 "line": i,
-                                "message": normalized,
+                                "message": _ISSUE_DESC["todo"],
+                                "code_line": normalized,
                             })
                         # print statements (language-specific heuristics)
                         if "__builtins__" not in normalized and any(
@@ -45,7 +53,8 @@ class IssuesEngine(BaseEngine):
                                     "type": "print_statement",
                                     "file": fname,
                                     "line": i,
-                                    "message": normalized,
+                                    "message": _ISSUE_DESC["print_statement"],
+                                    "code_line": normalized,
                                 })
                         # Large files (more than 100 lines in single file)
                         # We'll flag at file level
