@@ -48,6 +48,8 @@ class IssuesEngine(BaseEngine):
         file_tab_usage: dict[str, dict] = {}  # fname → {"has_tab": bool, "has_space": bool}
 
         for dirpath, _dirnames, filenames in os.walk(root):
+            # Skip __pycache__ and other system directories
+            _dirnames[:] = [d for d in _dirnames if d != "__pycache__"]
             for fname in filenames:
                 fpath = os.path.join(dirpath, fname)
                 rel = os.path.relpath(fpath, root)
